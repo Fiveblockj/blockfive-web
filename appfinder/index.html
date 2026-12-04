@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>앱 키워드 판정기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool: a desk instrument for one decision — make this app or not
+   IDEA a postage stamp: Max's stamp-identifier case; every keyword gets stamped with its verdict and cancelled with today's date
+   PICTURE the live verdict stamp + the top-10 App Store results drawn as rating bars (log scale), recent releases marked
+   COLOUR stamp blue #1d4e89 band, white paper, cancellation red #c8323a; night #0b1526
+   TYPE Black Han Sans for verdicts and titles + IBM Plex Sans KR
+   LAYOUT laptop: blue title band, then inputs left / stamp + bars right; phone: title, stamp, bars, inputs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1526);--ink:light-dark(#121a2a,#e9eef7);--ink2:light-dark(#4a5568,#a9b6cc);--line:light-dark(#dde3ec,#22314b);--panel:light-dark(#f4f7fb,#111f36);--blue:light-dark(#1d4e89,#3f7fd0);--band:#1d4e89;--red:light-dark(#c8323a,#ff6b72);--green:light-dark(#17804f,#4fd08f);--amber:light-dark(#a8610a,#f2b04a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark] {--band:#0f2a4d}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--band:#0f2a4d}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Black Han Sans","IBM Plex Sans KR",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px);margin:0 0 10px}
+h2{font-size:clamp(26px,3.4vw,34px);margin:0 0 14px}
+h3{font-size:17px;margin:0 0 6px}
+a{color:var(--blue)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.top{background:var(--band);color:#fff;padding-bottom:clamp(70px,8vw,96px)}
+.top p{max-width:720px;margin:0;color:#d6e2f3;font-size:17px}
+.top a{color:#fff}
+.tool{margin-top:calc(-1 * clamp(50px,6vw,72px));padding-top:0}
+.grid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:20px;align-items:start}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.4vw,26px)}
+.out{position:sticky;top:12px}
+label{display:block;font-size:14px;font-weight:600;color:var(--ink2);margin-bottom:4px}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 12px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-bottom:12px}
+.btn{font:inherit;font-weight:700;font-size:15px;height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--blue);background:var(--blue);color:#fff;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--blue)}
+.btn.red{border-color:var(--red);background:transparent;color:var(--red)}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:translateY(1px)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.note{font-size:13.5px;color:var(--ink2);margin:6px 0 0}
+.apps{width:100%;border-collapse:collapse;font-size:14.5px}
+.apps th{font-size:13px;color:var(--ink2);text-align:left;font-weight:600;padding:4px}
+.apps td{padding:3px 4px}
+.apps td:first-child{width:1.6em;color:var(--ink2);text-align:right;font-variant-numeric:tabular-nums}
+.apps input{height:40px;font-size:16px;padding:0 8px}
+.apps td.n{width:6.5em}.apps td.d{width:8.6em}
+.stampbox{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.stamp{background:var(--sc,#1d4e89);border:8px dotted var(--bg);border-radius:4px;color:#fff;padding:14px 18px 16px;position:relative;box-shadow:0 0 0 1px var(--line)}
+.stamp .in{border:1.5px solid rgba(255,255,255,.55);padding:12px 14px}
+.stamp small{display:block;font-size:13px;opacity:.85}
+.stamp .big{font-size:clamp(40px,6vw,58px);margin:6px 0 4px}
+.stamp .kw{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.cancel{width:112px;height:112px;border:3px solid var(--red);border-radius:50%;display:grid;place-items:center;text-align:center;color:var(--red);font-weight:700;font-size:13px;line-height:1.3;transform:rotate(-14deg)}
+.cancel b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:34px;display:block;line-height:1}
+.why{margin:14px 0 6px;padding-left:1.1em}
+.why li{margin:3px 0}
+.bars{margin-top:12px;display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.6em;gap:8px;align-items:center;font-size:13.5px}
+.bar .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}
+.bar .tr{height:14px;background:var(--panel);border-radius:3px;position:relative}
+.bar .f{height:100%;border-radius:3px;background:color-mix(in srgb,var(--ink2) 45%,transparent);transition:width .4s ease}
+.bar.s .f{background:var(--blue)}
+.bar.r .f{background:var(--red)}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.th{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2);margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+.sec{border-top:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:24px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:2px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0}
+.figs div{background:var(--bg);padding:14px 16px}
+.figs dt{font-size:13px;color:var(--ink2)}
+.figs dd{margin:0;font-family:"Black Han Sans",sans-serif;font-size:clamp(26px,3vw,34px);white-space:nowrap;color:var(--blue)}
+.figs dd+dd{font-family:inherit;font-size:13px;color:var(--ink2);white-space:normal}
+ol.steps{padding-left:1.3em;margin:0}
+ol.steps li{margin-bottom:10px}
+.scroll{overflow-x:auto}
+table.list{width:100%;border-collapse:collapse;font-size:14.5px}
+table.list th{text-align:left;font-size:13px;color:var(--ink2);font-weight:600;border-bottom:1px solid var(--line);padding:8px 6px}
+table.list td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+table.list td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.linkbtn{font:inherit;font-weight:700;color:var(--blue);background:none;border:0;padding:6px 0;cursor:pointer;text-align:left;min-height:32px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.warn li{margin-bottom:8px}
+.empty{color:var(--ink2);font-size:14.5px;padding:10px 0}
+footer{color:var(--ink2);font-size:13.5px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.out{position:static;order:-1}}
+@media (max-width:600px){.stampbox{grid-template-columns:1fr}.cancel{position:absolute;right:10px;top:-22px;width:86px;height:86px;font-size:11px;background:var(--bg)}.cancel b{font-size:24px}.out{position:relative}.bar{grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 4.2em}
+table.list{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--ink2);font-size:12.5px}.apps td.d{width:7.4em}}
+@media (prefers-reduced-motion:reduce){.bar .f{transition:none}}
+</style></head><body>
+
+<header class="band top"><div class="wrap">
+  <h1>앱 키워드 판정기</h1>
+  <p>맥스(Starter Story)의 방식대로, 코드를 짜기 전에 검색어부터 판정합니다. 키워드를 넣고 앱스토어 상위 앱들의 평점 수와 출시일을 보면 <b>빈자리인지, 붐비는지, 찾는 사람이 없는지</b>가 도장으로 찍힙니다.</p>
+</div></header>
+
+<main>
+<section class="band tool"><div class="wrap grid">
+  <div class="panel" id="inputs">
+    <div class="row2">
+      <div><label for="kw">검색어 (사람들이 앱스토어에 칠 말)</label><input id="kw" placeholder="예: coin identifier" autocomplete="off"></div>
+      <div><label for="ct">앱스토어 국가</label><select id="ct"><option value="us">미국 (기본, 시장이 가장 큼)</option><option value="kr">한국</option><option value="jp">일본</option><option value="gb">영국</option><option value="de">독일</option></select></div>
+    </div>
+    <div class="row2">
+      <div><label for="th">'강한 앱' 평점 기준</label><input id="th" type="number" inputmode="numeric" min="1" value="100"></div>
+      <div><label for="pop">Astro 인기도 (선택)</label><input id="pop" type="number" inputmode="numeric" min="0" max="100" placeholder="20 이상이면 통과"></div>
+      <div><label for="dif">Astro 난이도 (선택)</label><input id="dif" type="number" inputmode="numeric" min="0" max="100" placeholder="맥스 범위 60~70"></div>
+    </div>
+    <div class="btns">
+      <button class="btn" id="fetch" type="button">앱스토어에서 상위 10개 불러오기</button>
+      <button class="btn ghost" id="save" type="button">후보 목록에 저장</button>
+      <button class="btn red" id="clear" type="button">비우기</button>
+    </div>
+    <p class="note" id="status">불러오기가 막힌 화면(예: Claude 안에서 볼 때)이면 앱스토어에 직접 검색해 아래 칸에 적으면 됩니다. 평점 수는 별점 옆 숫자, 출시일은 '버전 기록'의 맨 아래 날짜입니다.</p>
+    <table class="apps" aria-label="상위 앱 입력"><thead><tr><th>#</th><th>앱 이름</th><th>평점 수</th><th>출시일</th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+
+  <div class="panel out" aria-live="polite">
+    <div class="stampbox">
+      <div class="stamp" id="stamp"><div class="in">
+        <small id="sMeta">US App Store · 상위 앱 5개 입력됨</small>
+        <div class="big" id="sVerdict">빈자리</div>
+        <div class="kw" id="sKw">stamp identifier</div>
+      </div></div>
+      <div class="cancel" aria-hidden="true"><div><span id="cDate">2026.12.04</span><b id="cScore">72</b>점</div></div>
+    </div>
+    <ul class="why" id="why"></ul>
+    <div class="bars" id="bars"></div>
+    <div class="key"><span><i style="background:var(--red)"></i>강한 앱 · 최근 2년 출시</span><span><i style="background:var(--blue)"></i>강한 앱 · 오래됨</span><span><i style="background:color-mix(in srgb,var(--ink2) 45%,transparent)"></i>기준 미달</span><span>세로선 = 평점 기준 · 길이는 로그 눈금</span></div>
+  </div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+  <h2>후보 목록</h2>
+  <p class="note" style="margin:-6px 0 14px">저장한 판정은 이 브라우저에만 남습니다. 아래 '검증 전' 줄은 제가 고른 출발점일 뿐, 실제로 빈자리인지는 위에서 판정해야 압니다. 누르면 판정기로 올라갑니다.</p>
+  <div class="btns"><button class="btn ghost" id="copy" type="button">표 복사 (엑셀·노션에 붙여넣기)</button></div>
+  <div class="scroll"><table class="list stack"><thead><tr><th>검색어</th><th>국가</th><th>판정</th><th>점수</th><th>왜 볼 만한가 / 위험</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+</div></section>
+
+<section class="band sec"><div class="wrap cols">
+  <div>
+    <h2>맥스가 실제로 한 것</h2>
+    <ol class="steps">
+      <li><b>아이디어보다 검색어가 먼저.</b> 검색어 분석 툴 Astro에서 분야를 고르고 관련 단어를 넣어, 인기도 20% 이상 · 난이도 60~70% 구간의 키워드만 남깁니다.</li>
+      <li><b>상위 앱의 평점 수와 출시일을 본다.</b> 'stamp identifier'는 평점 100개 넘는 앱이 4개뿐이었고 대부분 2025년 출시 = 오래된 강자가 없는 빈자리.</li>
+      <li><b>경쟁 앱이 돈을 버는지 확인.</b> 경쟁 앱 매출이 월 100~200유로도 안 되면 그 시장은 넘깁니다(찾는 사람은 있어도 돈을 안 냄).</li>
+      <li><b>공통 화면은 재활용.</b> 첫 안내(온보딩), 결제(페이월), 설정, 무료 체험은 한 번 만든 보일러플레이트를 매번 가져다 씁니다. Flutter 한 코드로 만듭니다.</li>
+      <li><b>핵심 기능 하나만 AI에게.</b> Claude Code에 두 문장짜리 지시를 넣고, 사진 인식은 OpenAI나 Gemini에 사진을 보내 답을 받습니다. 가장 빠른 앱은 아이디어부터 제출까지 2시간.</li>
+      <li><b>무료 체험 뒤 주간·연간 구독.</b> 작게 여러 개 내고, 반응이 오는 것만 키웁니다.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>숫자로 본 결과</h2>
+    <dl class="figs">
+      <div><dt>8개월 · 앱 28개</dt><dd>$10K/월</dd><dd>월 $200에서 시작, 구독자 1,000명+</dd></div>
+      <div><dt>2026 · 앱 약 40개</dt><dd>$36K/월</dd><dd>약 5천만 원, 본인 공개 수치</dd></div>
+      <div><dt>28개일 때 상위 4개</dt><dd>각 $1.5K</dd><dd>매출 대부분이 4개에서</dd></div>
+      <div><dt>가장 빠른 앱</dt><dd>2시간</dd><dd>아이디어부터 앱스토어 제출까지</dd></div>
+    </dl>
+    <p class="note" style="margin-top:12px">읽는 법: 28개 중 돈 되는 건 4개(약 14%). 즉 <b>한 번에 맞히는 게임이 아니라 7개 내서 1개 건지는 게임</b>입니다. 그래서 만드는 비용(시간)을 2시간~하루로 줄이는 게 전략의 전부입니다. 매출은 본인 주장이고 광고비를 공개하지 않아 실제 이익은 모릅니다.</p>
+  </div>
+</div></section>
+
+<section class="band sec"><div class="wrap cols">
+  <div>
+    <h2>빈자리가 나오면, 하루 안에 만드는 법</h2>
+    <p style="margin-top:0">보일러플레이트는 처음 한 번만 만듭니다. 원포투가 이미 Flutter라서 결제·설정·온보딩 화면을 떼어 내면 그게 출발점입니다.</p>
+    <h3>보일러플레이트에 들어갈 것 (한 번만)</h3>
+    <ul>
+      <li>온보딩 3장 → 페이월(무료 체험 3일 + 주간 / 연간, 연간을 기본 선택)</li>
+      <li>RevenueCat 같은 구독 관리, 복원 버튼, 약관·처리방침 링크</li>
+      <li>설정(평가 요청, 문의, 언어), 앱스토어 리뷰 요청 타이밍</li>
+      <li>카메라·사진 선택 → AI 호출 → 결과 카드 → 컬렉션 저장, 이 흐름 하나</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Claude Code에 넣을 두 문장</h3>
+    <pre id="prompt"></pre>
+    <div class="btns"><button class="btn ghost" id="copyPrompt" type="button">지시문 복사</button></div>
+    <p class="note">판정기 검색어가 바뀌면 지시문도 같이 바뀝니다. AI가 돌려줄 결과는 이름 · 연도/출처 · 희귀도 · 예상 가치 범위 · 보관/관리법 · '확실하지 않음' 표시 정도면 충분합니다.</p>
+  </div>
+</div></section>
+
+<section class="band sec"><div class="wrap cols">
+  <div>
+    <h2>낸 다음: 키울지, 놓을지</h2>
+    <p class="note" style="margin-top:-6px">맥스가 공개한 규칙이 아니라, '작게 여러 개 내고 반응 오는 것만 키운다'를 날짜로 바꾼 제 제안입니다.</p>
+    <table class="list stack"><thead><tr><th>시점</th><th>볼 숫자</th><th>할 일</th></tr></thead><tbody>
+      <tr><td data-l="시점">출시 2주</td><td data-l="볼 숫자">노출 수(App Store Connect)</td><td data-l="할 일">노출이 거의 없으면 앱 이름·부제에 검색어를 정확히 넣었는지부터 고침</td></tr>
+      <tr><td data-l="시점">30일</td><td data-l="볼 숫자">다운로드 → 체험 시작 비율</td><td data-l="할 일">다운로드는 있는데 체험이 없으면 온보딩·페이월 문구와 가격만 바꿔 봄</td></tr>
+      <tr><td data-l="시점">30~60일</td><td data-l="볼 숫자">체험 → 유료 전환, 월 매출</td><td data-l="할 일">전환이 나오면 키움: 일본어·독일어 현지화, 검색 광고 소액 시험</td></tr>
+      <tr><td data-l="시점">60일</td><td data-l="볼 숫자">월 매출 0</td><td data-l="할 일">손 뗌. 지우지 않고 두면 유지비 거의 0, 다음 검색어로</td></tr>
+    </tbody></table>
+  </div>
+  <div>
+    <h2>함정</h2>
+    <ul class="warn">
+      <li><b>비슷한 앱을 대량으로 내면 반려될 수 있습니다.</b> 애플 심사 지침 4.3(스팸)은 거의 같은 앱 여러 개를 막습니다. 앱마다 대상·화면·아이콘을 진짜로 다르게.</li>
+      <li><b>의료·약·버섯 식용·피부 진단은 피합니다.</b> 틀리면 사람이 다치고 심사도 까다롭습니다.</li>
+      <li><b>남의 상표(포켓몬 카드 등)를 앱 이름에 쓰지 않습니다.</b></li>
+      <li><b>AI 판별은 틀릴 수 있다고 결과 화면에 적습니다.</b> 가치 추정은 범위로만.</li>
+      <li><b>빈자리는 금방 찹니다.</b> 같은 영상을 본 사람이 많습니다. 판정에서 출시까지 1주를 넘기지 않는 게 핵심.</li>
+      <li><b>한국 스토어만 보면 숫자가 너무 작습니다.</b> 판정은 미국 기준, 한국어는 현지화로 얹는 편이 낫습니다(평점 기준을 한국은 30 안팎으로 낮춰 보세요).</li>
+    </ul>
+  </div>
+</div></section>
+
+<footer class="band sec"><div class="wrap">
+  출처: YouTube Starter Story「I make $10K/month from 28 apps」, Starter Story Build 영상, teu.insight 카드뉴스(2026.11), <a href="https://www.profitablefounder.xyz/blog/how-to-build-and-ship-apps-fast">profitablefounder.xyz 정리</a>, <a href="https://www.starterstory.com/max">starterstory.com/max</a>, <a href="https://buildingsaas.co.uk/ship-28-apps-in-8-months-the-portfolio-strategy-that-hit-10k-month/">buildingsaas.co.uk 정리</a>. 매출 수치는 본인 주장이며 검증되지 않았습니다. 처음 열면 보이는 stamp identifier 값은 영상 화면에 찍힌 상위 5개 앱의 실제 수치입니다.
+</footer>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='blockfive.appfinder.v1';
+const N=10;
+const today=new Date();
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=`${today.getFullYear()}.${pad(today.getMonth()+1)}.${pad(today.getDate())}`;
+const CT={us:'US',kr:'한국',jp:'일본',gb:'영국',de:'독일'};
+
+const STAMP_EX={kw:'stamp identifier',ct:'us',th:100,pop:'',dif:'',rows:[
+  {name:'Stamp Value Stamp Identifier',n:2758,d:'2024-06-30'},
+  {name:'Stamp Identifier & Stamp Value',n:325,d:'2025-06-12'},
+  {name:'Stamp Identifier',n:358,d:'2020-05-26'},
+  {name:'Stamp Expert Pro Stamp Scanner',n:1,d:'2025-07-13'},
+  {name:'PhilSnap: Stamp ID & Values',n:1081,d:'2025-09-19'}]};
+
+const IDEAS=[
+  ['coin identifier','수집가가 많고 돈을 쓰는 분야. 다만 이미 붐빌 가능성 높음, 판정으로 확인'],
+  ['banknote identifier','동전의 형제 시장. 옛 지폐·외국 지폐 가치 궁금증'],
+  ['vinyl record identifier','LP 붐. 표지 사진 → 앨범·프레싱·시세'],
+  ['antique identifier','범위가 넓어 경쟁 가능성. 좁힌 말(pottery mark, silver hallmark)도 같이'],
+  ['pottery mark identifier','도자기 밑바닥 낙관 판독. 좁고 수집가 지갑이 큼'],
+  ['silver hallmark identifier','은제품 각인 판독. 좁은 틈새의 전형'],
+  ['seashell identifier','여행·아이들. 가치보다 재미, 구독 전환은 약할 수 있음'],
+  ['feather identifier','새 관찰 인접. 작지만 경쟁 적을 가능성'],
+  ['wine label scanner','기존 강자(Vivino 등) 있을 가능성 높음. 붐빔 확인용'],
+  ['vintage watch identifier','고가 수집품. 브랜드 상표 사용 주의'],
+  ['fabric identifier','옷감·원단 판별. 재봉·리셀러 수요'],
+  ['palm reader','타로알람과 같은 운세 고객층. 오락 앱으로 표기'],
+];
+
+const rowsEl=$('rows');
+rowsEl.innerHTML=Array.from({length:N},(_,i)=>`<tr><td>${i+1}</td><td><input id="nm${i}" aria-label="${i+1}위 앱 이름" autocomplete="off"></td><td class="n"><input id="n${i}" type="number" inputmode="numeric" min="0" aria-label="${i+1}위 평점 수"></td><td class="d"><input id="d${i}" placeholder="${i?'':'2025-06-12'}" inputmode="numeric" aria-label="${i+1}위 출시일"></td></tr>`).join('');
+
+function read(){
+  const rows=[];
+  for(let i=0;i<N;i++){
+    const n=$('n'+i).value.trim(), d=$('d'+i).value.trim();
+    rows.push({name:$('nm'+i).value.trim(),n:n===''?null:Number(n),d});
+  }
+  const num=v=>v===''?null:Number(v);
+  return {kw:$('kw').value.trim(),ct:$('ct').value,th:Math.max(1,Number($('th').value)||100),pop:num($('pop').value.trim()),dif:num($('dif').value.trim()),rows};
+}
+function fill(s){
+  $('kw').value=s.kw||'';$('ct').value=s.ct||'us';$('th').value=s.th||100;
+  $('pop').value=s.pop??'';$('dif').value=s.dif??'';
+  for(let i=0;i<N;i++){const r=(s.rows||[])[i]||{};$('nm'+i).value=r.name||'';$('n'+i).value=r.n??'';$('d'+i).value=r.d||'';}
+  render();
+}
+function parseD(s){const m=/^(\d{4})[-./](\d{1,2})(?:[-./](\d{1,2}))?/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+(m[3]||1)):null;}
+
+function judge(s){
+  const v=s.rows.filter(r=>r.n!=null&&!isNaN(r.n));
+  const cut=new Date(today.getFullYear()-2,today.getMonth(),today.getDate());
+  const strong=v.filter(r=>r.n>=s.th);
+  const recent=strong.filter(r=>{const d=parseD(r.d);return d&&d>=cut;});
+  const giant=v.filter(r=>r.n>=s.th*100);
+  const sum=v.reduce((a,r)=>a+r.n,0);
+  const why=[];
+  let verdict,color;
+  if(v.length<3){verdict='입력 대기';color='#5b6678';why.push('상위 앱을 3개 이상 넣으면 판정합니다.');}
+  else if(s.pop!=null&&s.pop<20){verdict='수요 부족';color='#5b6678';why.push(`Astro 인기도 ${s.pop} — 맥스 기준 20 미만이라 찾는 사람이 적습니다.`);}
+  else if(strong.length===0){verdict='수요 불확실';color='#5b6678';why.push(`평점 ${s.th}개 넘는 앱이 하나도 없습니다. 빈자리일 수도, 아무도 안 찾는 말일 수도 있어요. 인기도를 꼭 확인하세요.`);}
+  else if(giant.length>=2||strong.length>=7){verdict='붐빔';color='#c8323a';why.push(giant.length>=2?`평점 ${(s.th*100).toLocaleString()}개 넘는 거인이 ${giant.length}개 — 정면 승부는 어렵습니다.`:`강한 앱이 ${strong.length}개 — 이미 여럿이 나눠 먹는 시장.`);}
+  else if(strong.length<=4&&recent.length*2>=strong.length){verdict='빈자리';color='#17804f';why.push(`강한 앱 ${strong.length}개 중 ${recent.length}개가 최근 2년 안에 나온 신생 — 오래된 강자가 없습니다.`);}
+  else {verdict='애매';color='#a8610a';why.push(`강한 앱 ${strong.length}개, 그중 최근 출시 ${recent.length}개. 들어가려면 더 좁은 검색어나 분명한 차별점이 필요합니다.`);}
+  if(v.length>=3&&strong.length>0)why.push(`상위 ${v.length}개 평점 합계 ${sum.toLocaleString()}개 — ${sum>=s.th*10?'찾고 평가하는 사람이 분명히 있습니다':'수요가 작은 편입니다'}.`);
+  if(s.dif!=null)why.push(s.dif>=60&&s.dif<=70?`난이도 ${s.dif}: 맥스가 고르는 60~70 구간입니다.`:`난이도 ${s.dif}: 맥스가 고르는 60~70 구간 밖입니다.`);
+  if(verdict==='빈자리'||verdict==='애매')why.push('다음 확인: 상위 앱이 실제로 돈을 버는지(월 100~200유로 이상). Sensor Tower·Appfigures 추정치나 앱의 구독 가격·평점 추이로 가늠.');
+  const demand=Math.min(40,Math.log10(sum+1)/Math.log10(s.th*50)*40);
+  const comp=Math.max(0,40-strong.length*6-giant.length*15);
+  const fresh=strong.length?recent.length/strong.length*20:8;
+  let score=v.length<3?0:Math.round(demand+comp+fresh);
+  if(s.pop!=null&&s.pop<20)score=Math.min(score,25);
+  return {verdict,color,why,score,v,strong,recent};
+}
+
+function render(){
+  const s=read(), j=judge(s);
+  $('stamp').style.setProperty('--sc',j.color);
+  $('sVerdict').textContent=j.verdict;
+  $('sKw').textContent=s.kw||'검색어 없음';
+  $('sMeta').textContent=`${CT[s.ct]} App Store · 상위 앱 ${j.v.length}개 입력됨`;
+  $('cDate').textContent=todayStr;$('cScore').textContent=j.score;
+  $('why').innerHTML=j.why.map(w=>`<li>${esc(w)}</li>`).join('');
+  const max=Math.max(s.th*10,...j.v.map(r=>r.n));
+  const L=x=>Math.log10(x+1)/Math.log10(max+1)*100;
+  const cut=new Date(today.getFullYear()-2,today.getMonth(),today.getDate());
+  $('bars').innerHTML=j.v.map(r=>{const d=parseD(r.d),st=r.n>=s.th,re=st&&d&&d>=cut;
+    return `<div class="bar ${re?'r':st?'s':''}"><span class="nm" title="${esc(r.name)}">${esc(r.name||'이름 없음')}${d?' · '+d.getFullYear():''}</span><span class="tr"><span class="th" style="left:${L(s.th)}%"></span><span class="f" style="display:block;width:${Math.max(1,L(r.n))}%"></span></span><span class="v">${r.n.toLocaleString()}</span></div>`;}).join('')||'<p class="empty">평점 수를 넣으면 막대가 그려집니다.</p>';
+  $('prompt').textContent=promptText(s.kw);
+  try{localStorage.setItem(KEY+'.draft',JSON.stringify(s));}catch(e){}
+  return j;
+}
+function promptText(kw){
+  const k=kw||'coin identifier';
+  return `내 Flutter 보일러플레이트(온보딩·페이월·설정·무료 체험 포함)를 그대로 쓰고, 앱스토어 검색어 "${k}"에 맞는 앱을 만들어: 메인 화면에서 사진을 찍거나 고르면 Gemini 비전 API로 대상을 판별해 이름·연도·희귀도·예상 가치 범위·관리법을 결과 카드로 보여 주고, 확실하지 않으면 그렇다고 표시해.\n결과는 '내 컬렉션'에 저장되고, 무료 사용자는 3번까지만 판별하며 그 뒤에는 기존 페이월을 띄워.`;
+}
+
+/* saved list */
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[];}catch(e){return [];}}
+function store(l){try{localStorage.setItem(KEY,JSON.stringify(l));return true;}catch(e){return false;}}
+let saved=load();
+const tagColor={'빈자리':'var(--green)','붐빔':'var(--red)','애매':'var(--amber)'};
+function renderList(){
+  const sv=saved.map((x,i)=>`<tr><td data-l="검색어"><button class="linkbtn" data-load="${i}">${esc(x.kw)}</button></td><td data-l="국가">${esc(CT[x.ct]||x.ct)}</td><td data-l="판정"><span class="tag" style="color:${tagColor[x.verdict]||'var(--ink2)'}">${esc(x.verdict)}</span></td><td class="num" data-l="점수">${esc(x.score)}</td><td data-l="메모">${esc(x.at)} 판정 · 강한 앱 ${esc(x.strong)}개</td><td data-l=""><button class="linkbtn" style="color:var(--red)" data-del="${i}">삭제</button></td></tr>`);
+  const done=new Set(saved.map(x=>x.kw.toLowerCase()));
+  const id=IDEAS.filter(x=>!done.has(x[0])).map(x=>`<tr><td data-l="검색어"><button class="linkbtn" data-idea="${esc(x[0])}">${esc(x[0])}</button></td><td data-l="국가">US</td><td data-l="판정"><span class="tag" style="color:var(--ink2)">검증 전</span></td><td class="num" data-l="점수">–</td><td data-l="왜">${esc(x[1])}</td><td data-l=""></td></tr>`);
+  $('list').innerHTML=sv.concat(id).join('');
+}
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.load){fill(saved[+b.dataset.load].state);top();}
+  else if(b.dataset.del){saved.splice(+b.dataset.del,1);store(saved);renderList();}
+  else if(b.dataset.idea){fill({kw:b.dataset.idea,ct:'us',th:100,rows:[]});top();$('status').textContent='검색어를 넣었습니다. 불러오기를 누르거나 앱스토어에서 상위 앱을 찾아 적으세요.';}
+});
+function top(){$('inputs').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}
+
+$('save').addEventListener('click',()=>{
+  const s=read(),j=render();
+  if(!s.kw){$('status').textContent='검색어를 먼저 넣어 주세요.';return;}
+  const rec={kw:s.kw,ct:s.ct,verdict:j.verdict,score:j.score,strong:j.strong.length,at:todayStr,state:s};
+  const k=saved.findIndex(x=>x.kw.toLowerCase()===s.kw.toLowerCase()&&x.ct===s.ct);
+  if(k>=0)saved[k]=rec;else saved.unshift(rec);
+  saved.sort((a,b)=>b.score-a.score);
+  $('status').textContent=store(saved)?`"${s.kw}" 저장됨 — 후보 목록에서 점수순으로 보입니다.`:'이 화면에서는 저장소를 쓸 수 없어 목록에만 잠시 보입니다.';
+  renderList();
+});
+$('clear').addEventListener('click',()=>{fill({kw:'',ct:$('ct').value,th:$('th').value,rows:[]});$('status').textContent='비웠습니다.';});
+$('ct').addEventListener('change',()=>{ if($('ct').value==='kr'&&$('th').value==='100')$('th').value=30; else if($('ct').value!=='kr'&&$('th').value==='30')$('th').value=100; render();});
+$('inputs').addEventListener('input',render);
+
+async function copy(text,btn,label){
+  try{await navigator.clipboard.writeText(text);btn.textContent='복사됨';}
+  catch(e){btn.textContent='복사가 막힘 — 직접 선택해 복사하세요';}
+  setTimeout(()=>btn.textContent=label,1800);
+}
+$('copyPrompt').addEventListener('click',e=>copy($('prompt').textContent,e.currentTarget,'지시문 복사'));
+$('copy').addEventListener('click',e=>{
+  const head='검색어\t국가\t판정\t점수\t강한 앱 수\t판정일';
+  const body=saved.map(x=>[x.kw,CT[x.ct]||x.ct,x.verdict,x.score,x.strong,x.at].join('\t'));
+  copy([head,...body].join('\n'),e.currentTarget,'표 복사 (엑셀·노션에 붙여넣기)');
+});
+
+/* App Store lookup via iTunes Search API (JSONP). Works on blockfive.kr or a local file; blocked inside sandboxed viewers. */
+$('fetch').addEventListener('click',()=>{
+  const s=read();
+  if(!s.kw){$('status').textContent='검색어를 먼저 넣어 주세요.';return;}
+  const cb='af'+Date.now();
+  const sc=document.createElement('script');
+  let done=false;
+  const fail=()=>{if(done)return;done=true;cleanup();$('status').textContent='이 화면에서는 앱스토어 연결이 막혀 있습니다. blockfive.kr/appfinder 로 열거나, 앱스토어에서 직접 검색해 아래 칸에 적어 주세요.';};
+  const cleanup=()=>{delete window[cb];sc.remove();clearTimeout(t);};
+  window[cb]=data=>{
+    if(done)return;done=true;cleanup();
+    const r=(data&&data.results||[]).slice(0,N).map(a=>({name:String(a.trackName||''),n:Number(a.userRatingCount)||0,d:String(a.releaseDate||'').slice(0,10)}));
+    if(!r.length){$('status').textContent='검색 결과가 없습니다. 다른 표현으로 쳐 보세요.';return;}
+    fill({...s,rows:r});
+    $('status').textContent=`${CT[s.ct]} 앱스토어 상위 ${r.length}개를 불러왔습니다. (검색 API 순서라 앱스토어 화면 순서와 조금 다를 수 있음)`;
+  };
+  const t=setTimeout(fail,8000);
+  sc.onerror=fail;
+  sc.src=`https://itunes.apple.com/search?term=${encodeURIComponent(s.kw)}&country=${s.ct}&entity=software&limit=${N}&callback=${cb}`;
+  $('status').textContent='불러오는 중…';
+  document.body.appendChild(sc);
+});
+
+let start=STAMP_EX;
+try{const d=JSON.parse(localStorage.getItem(KEY+'.draft'));if(d&&d.kw)start=d;}catch(e){}
+fill(start);
+renderList();
+}
+</script>
+</body></html>
